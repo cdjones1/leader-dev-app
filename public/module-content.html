@@ -68,6 +68,8 @@
       <label>Study &amp; Review repair</label>
       <p style="color:var(--text-muted); font-size:13px; margin:4px 0 8px;">A plan copies the Study &amp; Review content at the moment a developee finishes Module 4 or 8. If you added flashcards or content after that, the developee's copy is empty. This refreshes every Study &amp; Review on this path that is currently open, using the latest content and flashcards. Any one where a section has already been finished is left alone.</p>
       <button id="rebuildReviewsBtn" onclick="rebuildOpenReviews()">Refresh Open Study &amp; Reviews</button>
+      <p style="color:var(--text-muted); font-size:13px; margin:12px 0 8px;">Or, to keep everyone's progress, only add the flashcards that are missing. Nothing is deleted or reset, and it includes reviews where a section is already finished.</p>
+      <button id="addFlashcardsBtn" onclick="addMissingFlashcardsAll()">Add Missing Flashcards to Open Reviews</button>
     </div>
     <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
       <input type="text" id="newPathName" placeholder="New path name (e.g. Back of House Team Leader)" style="flex:2; min-width:220px;">
@@ -388,6 +390,22 @@
           (r.rebuilt === 0 && !r.skipped ? '\n\nNo open Study & Reviews were found on this path.' : ''));
       } catch (err) { alert(err.message); }
       btn.disabled = false; btn.textContent = 'Refresh Open Study & Reviews';
+    }
+
+    async function addMissingFlashcardsAll() {
+      if (!currentPathId) return;
+      if (!confirm('Add any missing flashcards to every open Study & Review on this path? Nothing is deleted or reset.')) return;
+      const btn = document.getElementById('addFlashcardsBtn');
+      btn.disabled = true; btn.textContent = 'Adding...';
+      try {
+        const r = await apiCall('/paths/' + currentPathId + '/add-missing-flashcards', { method: 'POST' });
+        const why = Object.keys(r.reasons || {}).map((k) => r.reasons[k] + ' skipped: ' + k).join('\n');
+        alert('Checked ' + r.reviews + ' open Study & Review(s). Added ' + r.added + ' flashcard(s) to ' + r.updated + ' of them.' +
+          (r.sectionsCreated ? '\n\n' + r.sectionsCreated + ' needed a new flashcard section added.' : '') +
+          (why ? '\n\n' + why : '') +
+          (r.failures ? '\n\n' + r.failures + ' could not be updated - check the server logs.' : ''));
+      } catch (err) { alert(err.message); }
+      btn.disabled = false; btn.textContent = 'Add Missing Flashcards to Open Reviews';
     }
 
     // ---------- Optional essay (opens when Part 2 begins) ----------

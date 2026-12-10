@@ -479,7 +479,7 @@
         <div class="module-detail">
           ${sectionListHtml}
           <button style="margin-top:10px;" onclick="completeReviewStep('${reviewStep.id}')">Finish Study &amp; Review (unlocks the assessment)</button>
-          ${(isDeveloperHereGlobal || (JSON.parse(localStorage.getItem('user') || '{}').isAdmin)) && reviewStep.status === 'OPEN' ? `<div style="margin-top:12px;"><a href="#" style="font-size:13px; color:var(--text-muted);" onclick="event.preventDefault(); rebuildReviewStep('${reviewStep.id}')">Missing flashcards or content? Rebuild this Study &amp; Review</a></div>` : ''}
+          ${(isDeveloperHereGlobal || (JSON.parse(localStorage.getItem('user') || '{}').isAdmin)) && reviewStep.status === 'OPEN' ? `<div style="margin-top:12px;"><a href="#" style="font-size:13px; color:var(--text-muted);" onclick="event.preventDefault(); addFlashcardsToReview('${reviewStep.id}')">Missing flashcards? Add them (keeps all progress)</a> &nbsp;·&nbsp; <a href="#" style="font-size:13px; color:var(--text-muted);" onclick="event.preventDefault(); rebuildReviewStep('${reviewStep.id}')">Rebuild this Study &amp; Review</a></div>` : ''}
           <div id="reviewMissingList-${reviewStep.id}" style="color:#9a5b00; font-size:13px; margin-top:8px;"></div>
         </div>
       `;
@@ -1238,11 +1238,20 @@
       }
     }
 
+    async function addFlashcardsToReview(reviewStepId) {
+      try {
+        const r = await apiCall('/review-steps/' + reviewStepId + '/add-flashcards', { method: 'POST' });
+        if (r.added > 0) alert('Added ' + r.added + ' flashcard(s).' + (r.createdSection ? ' A flashcard section was added to this review.' : '') + ' Nothing else was changed.');
+        else alert('No flashcards were added' + (r.reason ? ': ' + r.reason + '.' : ' - everything is already there.'));
+        loadPlan();
+      } catch (err) { alert(err.message); }
+    }
+
     async function rebuildReviewStep(reviewStepId) {
       if (!confirm('Rebuild this Study & Review from the latest course content and flashcards? This only works while nobody has finished a section in it.')) return;
       try {
         const r = await apiCall('/review-steps/' + reviewStepId + '/rebuild', { method: 'POST' });
-        alert('Rebuilt: ' + r.sections + ' section(s) and ' + r.flashcards + ' flashcard(s).' + (r.flashcards === 0 ? '\n\nStill no flashcards. Check that this path\'s Study & Review has a "Flashcard Set" task and that Modules have flashcards.' : ''));
+        alert('Rebuilt: ' + r.sections + ' section(s) and ' + r.flashcards + ' flashcard(s).' + (r.flashcards === 0 ? '\n\nStill no flashcards. The path\'s Study & Review needs a "Flashcard Set" task, and the path\'s Modules need flashcards written in them (check the Module Content page).' : ''));
         loadPlan();
       } catch (err) { alert(err.message); }
     }

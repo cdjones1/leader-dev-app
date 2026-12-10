@@ -9,7 +9,7 @@ const express = require('express');
 const prisma = require('./db');
 const requireAuth = require('./requireAuth');
 const { checkPlanAccess, checkIsDeveloperOnPlan } = require('./access');
-const { fillReviewStepFromGate } = require('./moduleCompletion');
+const { fillReviewStepFromGate, addMissingFlashcards } = require('./moduleCompletion');
 
 const router = express.Router();
 
@@ -43,6 +43,23 @@ router.post('/:id/rebuild', requireAuth, async (req, res) => {
     where: { moduleTask: { taskType: 'FLASHCARD', section: { reviewStepId: reviewStep.id } } },
   });
   res.json({ sections, flashcards });
+});
+
+// --------------------------------------------------------------
+// ADD MISSING FLASHCARDS to an open Study & Review - append-only. Nothing
+// is deleted or reset, so it is safe even after sections are finished.
+// --------------------------------------------------------------
+router.post('/:id/add-flashcards', requireAuth, async (req, res) => {
+  const reviewStep = await prisma.reviewStep.findUnique({ where: { id: req.params.id } });
+  if (!reviewStep) return res.status(404).json({ error: 'Review step not found' });
+  if (!(await checkPlanAccess(req, res, reviewStep.planId))) return;
+  if (!(await checkIsDeveloperOnPlan(req, res, reviewStep.planId))) return;
+  if (reviewStep.status !== 'OPEN') {
+    return res.status(400).json({ error: 'Only a Study & Review that is still open can get flashcards added' });
+  }
+  const plan = await prisma.developmentPlan.findUnique({ where: { id: reviewStep.planId } });
+  const result = await addMissingFlashcards(plan, reviewStep, reviewStep.gatePosition);
+  res.json(result);
 });
 
 router.post('/:id/complete', requireAuth, async (req, res) => {

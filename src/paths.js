@@ -9,7 +9,7 @@ const prisma = require('./db');
 const requireAuth = require('./requireAuth');
 const { loadModuleTemplate, fillModuleFromTemplate, midpointModule } = require('./moduleCopy');
 const { openEssayIfConfigured } = require('./essay');
-const { fillReviewStepFromGate } = require('./moduleCompletion');
+const { fillReviewStepFromGate, addMissingFlashcards } = require('./moduleCompletion');
 
 const router = express.Router();
 
@@ -107,6 +107,38 @@ router.post('/:id/rebuild-review-steps', requireAuth, async (req, res) => {
     }
   }
   res.json({ rebuilt, skipped, failures, flashcards });
+});
+
+// --------------------------------------------------------------
+// ADD MISSING FLASHCARDS to every OPEN Study & Review on this path's plans
+// (admin). Append-only: nothing is deleted or reset, so reviews where a
+// developee already finished sections are included safely.
+// --------------------------------------------------------------
+router.post('/:id/add-missing-flashcards', requireAuth, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const path = await prisma.developmentPath.findUnique({ where: { id: req.params.id } });
+  if (!path) return res.status(404).json({ error: 'Path not found' });
+
+  const plans = await prisma.developmentPlan.findMany({ where: { pathId: path.id, status: 'IN_PROGRESS' } });
+  let reviews = 0, updated = 0, added = 0, sectionsCreated = 0, failures = 0;
+  const reasons = {};
+  for (const plan of plans) {
+    const steps = await prisma.reviewStep.findMany({ where: { planId: plan.id, status: 'OPEN' } });
+    for (const step of steps) {
+      reviews++;
+      try {
+        const r = await addMissingFlashcards(plan, step, step.gatePosition);
+        if (r.added > 0) updated++;
+        added += r.added;
+        if (r.createdSection) sectionsCreated++;
+        if (r.reason) reasons[r.reason] = (reasons[r.reason] || 0) + 1;
+      } catch (err) {
+        failures++;
+        console.error('add-missing-flashcards: failed for step', step.id, err);
+      }
+    }
+  }
+  res.json({ reviews, updated, added, sectionsCreated, failures, reasons });
 });
 
 router.put('/:id/part2-hold', requireAuth, async (req, res) => {
