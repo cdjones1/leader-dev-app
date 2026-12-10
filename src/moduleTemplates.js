@@ -35,7 +35,7 @@ function resolveTaskTitle(text, taskType) {
   return null; // still missing and required
 }
 
-function validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems, choiceOptions, link, quizQuestions }) {
+function validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems, choiceOptions, link, quizQuestions }, { allowEmptyFlashcards = false } = {}) {
   if (taskType && !VALID_TYPES.includes(taskType)) {
     return `taskType must be one of: ${VALID_TYPES.join(', ')}`;
   }
@@ -48,7 +48,10 @@ function validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems
   if (taskType === 'VIDEO' && !link) {
     return 'A VIDEO task needs a link to the video';
   }
-  if ((taskType === 'CHECKLIST' || taskType === 'FLASHCARD' || taskType === 'COMPARISON_TABLE' || taskType === 'NUMBERED_STEPS') && (!Array.isArray(checklistItems) || checklistItems.length === 0)) {
+  // A Flashcard Set inside a Study & Review is filled automatically with
+  // the cards from the modules, so it may start with no cards of its own.
+  const emptyFlashcardsOk = allowEmptyFlashcards && taskType === 'FLASHCARD';
+  if (!emptyFlashcardsOk && (taskType === 'CHECKLIST' || taskType === 'FLASHCARD' || taskType === 'COMPARISON_TABLE' || taskType === 'NUMBERED_STEPS') && (!Array.isArray(checklistItems) || checklistItems.length === 0)) {
     const label = taskType === 'FLASHCARD' ? 'A FLASHCARD task needs at least one card'
       : taskType === 'COMPARISON_TABLE' ? 'A COMPARISON_TABLE task needs at least one row'
       : 'A CHECKLIST task needs at least one checklist item';
@@ -388,7 +391,8 @@ router.post('/sections/:sectionId/tasks', requireAuth, async (req, res) => {
   if (!resolvedText) {
     return res.status(400).json({ error: 'text is required' });
   }
-  const shapeError = validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems, choiceOptions, link, quizQuestions });
+  const sectionForShape = await prisma.moduleSectionTemplate.findUnique({ where: { id: req.params.sectionId } });
+  const shapeError = validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems, choiceOptions, link, quizQuestions }, { allowEmptyFlashcards: !!(sectionForShape && sectionForShape.reviewGateTemplateId) });
   if (shapeError) {
     return res.status(400).json({ error: shapeError });
   }
@@ -480,7 +484,8 @@ router.put('/tasks/:taskId', requireAuth, async (req, res) => {
   if (!resolvedText) {
     return res.status(400).json({ error: 'text is required' });
   }
-  const shapeError = validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems, choiceOptions, link, quizQuestions });
+  const taskForShape = await prisma.moduleTaskTemplate.findUnique({ where: { id: req.params.taskId }, include: { sectionTemplate: true } });
+  const shapeError = validateTaskShape({ taskType, assignedTo, correctAnswer, checklistItems, choiceOptions, link, quizQuestions }, { allowEmptyFlashcards: !!(taskForShape && taskForShape.sectionTemplate && taskForShape.sectionTemplate.reviewGateTemplateId) });
   if (shapeError) {
     return res.status(400).json({ error: shapeError });
   }

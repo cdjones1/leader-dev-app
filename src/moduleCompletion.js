@@ -140,13 +140,46 @@ async function fillReviewStepFromGate(plan, reviewStep, gatePosition) {
           const aggregatedCards = [];
           for (const priorModule of priorModules) {
             const sourceLabel = `Module ${priorModule.sequenceOrder}${priorModule.title ? ' — ' + priorModule.title : ''}`;
+            const moduleCards = [];
             for (const priorSection of priorModule.sections) {
               for (const priorTask of priorSection.tasks) {
                 for (const card of priorTask.checklistItems) {
-                  aggregatedCards.push({ text: card.text, description: card.description, sourceLabel });
+                  moduleCards.push({ text: card.text, description: card.description, sourceLabel });
                 }
               }
             }
+
+            // Fallback: if this plan's own copy of the module has no
+            // flashcards at all (e.g. the plan was created before the
+            // flashcards were added to the path), use the path's
+            // current flashcards for that module instead. A module
+            // that already has cards in this plan is never touched.
+            if (moduleCards.length === 0 && plan.pathId) {
+              const moduleTemplate = await prisma.moduleTemplate.findUnique({
+                where: { pathId_sequenceOrder: { pathId: plan.pathId, sequenceOrder: priorModule.sequenceOrder } },
+                include: {
+                  sectionTemplates: {
+                    orderBy: { order: 'asc' },
+                    include: {
+                      taskTemplates: {
+                        where: { taskType: 'FLASHCARD' },
+                        orderBy: { order: 'asc' },
+                        include: { checklistItemTemplates: { orderBy: { order: 'asc' } } },
+                      },
+                    },
+                  },
+                },
+              });
+              for (const st of (moduleTemplate ? moduleTemplate.sectionTemplates : [])) {
+                for (const tt of st.taskTemplates) {
+                  for (const item of tt.checklistItemTemplates) {
+                    moduleCards.push({ text: item.text, description: item.description, sourceLabel });
+                  }
+                }
+              }
+            }
+
+            aggregatedCards.push(...moduleCards);
           }
 
           if (aggregatedCards.length > 0) {
