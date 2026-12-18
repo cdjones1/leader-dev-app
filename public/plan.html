@@ -402,7 +402,7 @@
         } else if (m.status === 'OPEN') {
           const incompleteSection = (m.sections || []).find((s) => !s.completed);
           if (incompleteSection) {
-            actionDiv.innerHTML = `<a href="/section.html?id=${incompleteSection.id}&planId=${planId}"><button class="cta">Continue: ${incompleteSection.title}</button></a>`;
+            actionDiv.innerHTML = `<button class="cta" onclick="location.href='/section.html?id=${incompleteSection.id}&planId=${planId}'">Continue: ${incompleteSection.title}</button>`;
           } else {
             actionDiv.innerHTML = `<button class="cta" onclick="completeModule('${m.id}')">Mark Module Complete</button>`;
           }
@@ -419,11 +419,16 @@
         if (current.data && ['PENDING', 'IN_PROGRESS'].includes(current.data.status) && !isDeveloperHere && !isAdmin) {
           actionDiv.innerHTML = `<p style="color:var(--text-muted);">Waiting on your developer to grade this.</p>`;
         } else if (current.data) {
-          actionDiv.innerHTML = `<a href="#assessmentSection"><button class="cta">Go to Assessment</button></a>`;
+          actionDiv.innerHTML = `<button class="cta" onclick="goToAssessment()">Go to Assessment</button>`;
         } else {
           actionDiv.innerHTML = `<p style="color:var(--text-muted);">This unlocks once the review before it is complete.</p>`;
         }
       }
+    }
+
+    function goToAssessment() {
+      const el = document.querySelector('#assessmentSection .assessment-box') || document.getElementById('assessmentSection');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function moduleDetailHtml(module) {
